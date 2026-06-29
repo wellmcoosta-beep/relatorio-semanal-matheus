@@ -34,7 +34,7 @@ const vars = {
   SIIMP_STATUS_AUTORIZADO: '1',
   GOOGLE_SHEET_ID: '1kGotRwF6ODwguFEQ-fvw50OjaH-Ztw2IjKFtDOIPC4s',
   GOOGLE_SHEET_GID: '0',
-  SLA_WEBHOOK_URL: 'https://managern8neditor01.vamooai.cloud/webhook/goalfy-sla-dashboard-json',
+  SLA_WEBHOOK_URL: 'https://n8n.transfast.cloud/webhook/goalfy-sla-dashboard-json',
   DISCORD_DM_USER_ID: DM,
 }
 
