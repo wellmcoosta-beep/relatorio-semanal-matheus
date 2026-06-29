@@ -25,7 +25,7 @@ FISCAL_SUPABASE_URL="$(val "$FIS" SUPABASE_URL)"
 FISCAL_SUPABASE_SERVICE_KEY="$(val "$FIS" SUPABASE_SERVICE_KEY)"
 SIIMP_URL="$(val "$FIS" SIIMP_URL)"
 SIIMP_API_KEY="$(val "$FIS" SIIMP_API_KEY)"
-SLA_WEBHOOK_URL="https://managern8neditor01.vamooai.cloud/webhook/goalfy-sla-dashboard-json"
+SLA_WEBHOOK_URL="https://n8n.transfast.cloud/webhook/goalfy-sla-dashboard-json"
 GOOGLE_SHEET_ID="1kGotRwF6ODwguFEQ-fvw50OjaH-Ztw2IjKFtDOIPC4s"
 
 VC() { npx --yes vercel@latest "$@" --scope "$SCOPE" --token "$VERCEL_TOKEN"; }

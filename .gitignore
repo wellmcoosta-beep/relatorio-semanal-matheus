@@ -10,3 +10,6 @@ tsconfig.tsbuildinfo
 .vercel
 .vercel.env
 .cronsecret
+redesign-preview.html
+
+.env*
