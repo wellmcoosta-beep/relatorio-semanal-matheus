@@ -1,5 +1,3 @@
-import type { Categoria } from './categorizeMotivo'
-
 export function pontualidade(x: { total: number; noPrazo: number; antecipadas: number }): number {
   if (x.total <= 0) return 0
   return Math.round(((x.noPrazo + x.antecipadas) / x.total) * 100)
@@ -22,9 +20,9 @@ export function msToLabel(ms: number | null): string {
 }
 const pad = (n: number) => String(n).padStart(2, '0')
 
-export function rankOcorrencias(cats: Categoria[]): { categoria: Categoria; qtd: number; pct: number }[] {
+export function rankOcorrencias(cats: string[]): { categoria: string; qtd: number; pct: number }[] {
   const total = cats.length || 1
-  const counts = new Map<Categoria, number>()
+  const counts = new Map<string, number>()
   for (const c of cats) counts.set(c, (counts.get(c) || 0) + 1)
   return [...counts.entries()]
     .map(([categoria, qtd]) => ({ categoria, qtd, pct: Math.round((qtd / total) * 100) }))

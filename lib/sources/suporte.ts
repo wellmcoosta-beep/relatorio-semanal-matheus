@@ -1,42 +1,58 @@
+import { createClient } from '@supabase/supabase-js'
 import { DateTime } from 'luxon'
-import { parseCsv } from '../csv'
-import { categorizeMotivo } from '../categorizeMotivo'
 import { pontualidade, rankOcorrencias } from '../metrics'
 import type { SuporteData } from '../types'
 
-type Row = string[]
 const ZONE = 'America/Sao_Paulo'
 
-// Índices das colunas na aba de registro
-const C = { dataEntrega: 4, status: 5, motivo: 6 }
-
-function dentroDaJanela(dataEntregaBR: string, fromISO: string, toISO: string): boolean {
-  const d = DateTime.fromFormat(dataEntregaBR.trim(), 'dd/MM/yyyy', { zone: ZONE })
-  if (!d.isValid) return false
-  const ms = d.toUTC().toMillis()
-  return ms >= Date.parse(fromISO) && ms <= Date.parse(toISO)
+// Espelha as colunas usadas de suporte_entregas (Supabase de cotações).
+// status_sla é GENERATED: 'no_prazo' | 'antecipada' | 'atrasada' | 'sem_previsao'.
+// motivo_atraso é texto livre (mesmo papel da antiga coluna "Motivo do Atraso" da planilha).
+export interface SuporteEntrega {
+  status_sla: string | null
+  motivo_atraso: string | null
 }
 
-export function buildSuporteData(rows: Row[], w: { fromISO: string; toISO: string }): SuporteData {
-  const naJanela = rows.filter((r) => dentroDaJanela(r[C.dataEntrega] || '', w.fromISO, w.toISO))
-  const status = (r: Row) => (r[C.status] || '').trim().toUpperCase()
-  const noPrazo = naJanela.filter((r) => status(r) === 'NO PRAZO').length
-  const antecipadas = naJanela.filter((r) => status(r) === 'ANTECIPADA').length
-  const atrasadas = naJanela.filter((r) => status(r) === 'ATRASADA').length
-  const viagens = naJanela.length
-  const cats = naJanela.filter((r) => status(r) === 'ATRASADA').map((r) => categorizeMotivo(r[C.motivo] || ''))
-  const ocorrencias = rankOcorrencias(cats)
-  return { viagens, noPrazo, antecipadas, atrasadas, pontualidadePct: pontualidade({ total: viagens, noPrazo, antecipadas }), ocorrencias }
+const norm = (s: string | null) => (s || '').trim().toLowerCase()
+
+export function buildSuporteData(entregas: SuporteEntrega[]): SuporteData {
+  const noPrazo = entregas.filter((e) => norm(e.status_sla) === 'no_prazo').length
+  const antecipadas = entregas.filter((e) => norm(e.status_sla) === 'antecipada').length
+  const atrasadas = entregas.filter((e) => norm(e.status_sla) === 'atrasada').length
+  const viagens = entregas.length // total concluídas na semana (inclui sem_previsao)
+  // Pontualidade só sobre entregas COM previsão (regra do /suporte/painel): exclui sem_previsao.
+  const comPrevisao = noPrazo + antecipadas + atrasadas
+  // Ocorrências de atraso: usa o próprio motivo_atraso do sistema (dropdown
+  // externo/interno), sem recategorizar. Atrasada sem motivo → "Não informado".
+  const motivos = entregas
+    .filter((e) => norm(e.status_sla) === 'atrasada')
+    .map((e) => (e.motivo_atraso || '').trim() || 'Não informado')
+  const ocorrencias = rankOcorrencias(motivos)
+  return {
+    viagens,
+    noPrazo,
+    antecipadas,
+    atrasadas,
+    pontualidadePct: pontualidade({ total: comPrevisao, noPrazo, antecipadas }),
+    ocorrencias,
+  }
 }
 
-// I/O: lê a aba de registro como CSV público (planilha compartilhada como link-viewable).
-export async function fetchSuporteRows(): Promise<Row[]> {
-  const id = process.env.GOOGLE_SHEET_ID!
-  const gid = process.env.GOOGLE_SHEET_GID || '0'
-  const url = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${gid}`
-  const res = await fetch(url, { cache: 'no-store' })
-  if (!res.ok) throw new Error(`Sheet CSV ${res.status}`)
-  const csv = await res.text()
-  const rows = parseCsv(csv)
-  return rows.slice(1) // remove a linha de cabeçalho (gviz inclui o header)
+// I/O: entregas concluídas na semana, direto da tabela viva suporte_entregas.
+// data_entrega é DATE → filtra pelos limites de data BRT da janela (sem conversão de fuso).
+export async function fetchSuporteEntregas(fromISO: string, toISO: string): Promise<SuporteEntrega[]> {
+  const sb = createClient(
+    process.env.COTACOES_SUPABASE_URL!,
+    process.env.COTACOES_SUPABASE_SERVICE_KEY!
+  )
+  const fromDate = DateTime.fromISO(fromISO, { zone: 'utc' }).setZone(ZONE).toISODate()!
+  const toDate = DateTime.fromISO(toISO, { zone: 'utc' }).setZone(ZONE).toISODate()!
+  const { data, error } = await sb
+    .from('suporte_entregas')
+    .select('status_sla, motivo_atraso')
+    .gte('data_entrega', fromDate)
+    .lte('data_entrega', toDate)
+    .or('cancelado.is.null,cancelado.eq.false')
+  if (error) throw error
+  return (data || []) as SuporteEntrega[]
 }
