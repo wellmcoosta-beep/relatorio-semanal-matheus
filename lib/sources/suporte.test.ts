@@ -1,28 +1,52 @@
 import { describe, it, expect } from 'vitest'
 import { buildSuporteData } from './suporte'
 
-const rows = [
-  // [Data Coleta, CTE, Cliente, Previsão, Data entrega, Status, Motivo do Atraso]
-  ['03/06/2026', '7361', 'BIOMA', '04/06/2026', '04/06/2026', 'NO PRAZO', ''],
-  ['03/06/2026', '7362', 'BIOMA', '05/06/2026', '04/06/2026', 'ANTECIPADA', ''],
-  ['03/06/2026', '7364', 'BIOMA', '04/06/2026', '06/06/2026', 'ATRASADA', 'Teve problema com Bateria'],
-  ['03/06/2026', '7222', 'MANUF', '04/06/2026', '06/06/2026', 'ATRASADA', 'veiculo quebrou e teve transbordo'],
-  // fora da janela:
-  ['20/05/2026', '7000', 'X', '21/05/2026', '21/05/2026', 'NO PRAZO', ''],
+// Espelha suporte_entregas: status_sla (balde) + motivo_atraso (dropdown do sistema:
+// "Atraso externo (cliente/terceiro)" | "Atraso interno (nosso)").
+const entregas = [
+  { status_sla: 'no_prazo', motivo_atraso: null },
+  { status_sla: 'antecipada', motivo_atraso: null },
+  { status_sla: 'atrasada', motivo_atraso: 'Atraso externo (cliente/terceiro)' },
+  { status_sla: 'atrasada', motivo_atraso: 'Atraso externo (cliente/terceiro)' },
+  { status_sla: 'atrasada', motivo_atraso: 'Atraso interno (nosso)' },
+  { status_sla: 'sem_previsao', motivo_atraso: null }, // conta em viagens, fora do SLA
 ]
 
-describe('buildSuporteData', () => {
-  it('conta só entregas na janela e ranqueia ocorrências', () => {
-    const out = buildSuporteData(rows, { fromISO: '2026-06-01T03:00:00.000Z', toISO: '2026-06-08T02:59:59.999Z' })
-    expect(out.viagens).toBe(4)
+describe('buildSuporteData (fonte: suporte_entregas)', () => {
+  it('bucketiza por status_sla e exclui sem_previsao do denominador da pontualidade', () => {
+    const out = buildSuporteData(entregas)
+    expect(out.viagens).toBe(6) // total concluídas (inclui sem_previsao)
     expect(out.noPrazo).toBe(1)
     expect(out.antecipadas).toBe(1)
-    expect(out.atrasadas).toBe(2)
-    expect(out.pontualidadePct).toBe(50) // (1+1)/4
-    expect(out.ocorrencias[0].categoria).toBe('Mecânico / veículo')
-    expect(out.ocorrencias.map(o => o.categoria)).toContain('Transbordo')
-    expect(out.ocorrencias.find(o => o.categoria === 'Mecânico / veículo')?.qtd).toBe(1)
-    expect(out.ocorrencias.find(o => o.categoria === 'Transbordo')?.qtd).toBe(1)
+    expect(out.atrasadas).toBe(3)
+    expect(out.pontualidadePct).toBe(40) // (1+1) / 5 com-previsão; sem_previsao fora
+  })
+
+  it('agrupa ocorrências pelo motivo_atraso do próprio sistema (não recategoriza)', () => {
+    const out = buildSuporteData(entregas)
     expect(out.ocorrencias).toHaveLength(2)
+    expect(out.ocorrencias[0].categoria).toBe('Atraso externo (cliente/terceiro)')
+    expect(out.ocorrencias[0].qtd).toBe(2)
+    expect(out.ocorrencias.find((o) => o.categoria === 'Atraso interno (nosso)')?.qtd).toBe(1)
+  })
+
+  it('atrasada sem motivo registrado entra como "Não informado"', () => {
+    const out = buildSuporteData([{ status_sla: 'atrasada', motivo_atraso: null }])
+    expect(out.atrasadas).toBe(1)
+    expect(out.ocorrencias[0].categoria).toBe('Não informado')
+    expect(out.ocorrencias[0].qtd).toBe(1)
+  })
+
+  it('normaliza caixa/espaço do status_sla', () => {
+    const out = buildSuporteData([{ status_sla: ' NO_PRAZO ', motivo_atraso: null }])
+    expect(out.noPrazo).toBe(1)
+    expect(out.pontualidadePct).toBe(100)
+  })
+
+  it('sem entregas → tudo zero e pontualidade 0', () => {
+    const out = buildSuporteData([])
+    expect(out.viagens).toBe(0)
+    expect(out.pontualidadePct).toBe(0)
+    expect(out.ocorrencias).toHaveLength(0)
   })
 })

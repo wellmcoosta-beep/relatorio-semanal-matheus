@@ -1,5 +1,3 @@
-import type { Categoria } from './categorizeMotivo'
-
 export interface FiscalData {
   ctesEmitidos: number
   cancelados: number
@@ -16,7 +14,7 @@ export interface SuporteData {
   antecipadas: number
   atrasadas: number
   pontualidadePct: number      // 0–100, inteiro
-  ocorrencias: { categoria: Categoria; qtd: number; pct: number }[]
+  ocorrencias: { categoria: string; qtd: number; pct: number }[]
 }
 
 export interface CloserData {

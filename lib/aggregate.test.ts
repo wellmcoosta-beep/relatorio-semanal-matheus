@@ -5,7 +5,7 @@ describe('buildRelatorio', () => {
   it('monta o modelo a partir das fontes injetadas e da janela', async () => {
     const rel = await buildRelatorio(new Date('2026-06-08T11:00:00Z'), {
       fiscalRaw: { ctesEmitidos: 312, cancelados: [], denegados: [] },
-      suporteRows: [],
+      suporteEntregas: [],
       closerRaw: { cargas: [] },
       slaRaw: { phases: [{ phaseName: 'Entrega', averageDurationMs: 3600000 }] },
     })
