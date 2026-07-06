@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { mediaMs, msToLabel } from '../metrics'
+import { msPostagemRelevante } from '../postagem'
 import type { CloserData } from '../types'
 
 interface RawCarga {
@@ -9,6 +10,7 @@ interface RawCarga {
   baseElegivel: number
   created_at: string
   postada_em: string | null
+  dataColeta: string | null
   motorista_registrado_em: string | null
 }
 
@@ -21,7 +23,9 @@ export function buildCloserData(raw: { cargas: RawCarga[] }): CloserData {
   const economizadoValor = cargas.reduce((s, c) => s + (c.cc_gerada || 0), 0)
   const base = cargas.reduce((s, c) => s + (c.baseElegivel || 0), 0)
   const economizadoPct = base > 0 ? Math.round((economizadoValor / base) * 100) : 0
-  const slaPostagem = mediaMs(cargas.map((c) => deltaMs(c.postada_em, c.created_at)))
+  // SLA de postagem ancorado na janela da coleta (nao na atribuicao): carga ganha dias antes
+  // da coleta so "conta" a partir de 08:00 BRT de (coleta - 2d). Ver lib/postagem.ts.
+  const slaPostagem = mediaMs(cargas.map((c) => msPostagemRelevante(c.postada_em, c.created_at, c.dataColeta)))
   const slaFechamento = mediaMs(cargas.map((c) => deltaMs(c.motorista_registrado_em, c.created_at)))
   return {
     totalContratado, economizadoValor, economizadoPct,
@@ -198,6 +202,7 @@ function mapBase(c: {
     baseElegivel,
     created_at: c.created_at,
     postada_em: c.postada_em ?? null,
+    dataColeta: cot?.data_coleta ?? null,
     motorista_registrado_em: hasTimestamp ? (c.motorista_registrado_em ?? null) : null,
   }
 }
